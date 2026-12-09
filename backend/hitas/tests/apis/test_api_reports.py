@@ -65,7 +65,7 @@ def test__api__sales_report__single_sale(api_client: HitasAPIClient):
     workbook: Workbook = load_workbook(BytesIO(response.content), data_only=False)
     worksheet: Worksheet = workbook.worksheets[0]
 
-    assert list(worksheet.values) == [
+    assert list(worksheet.iter_rows(max_col=7, values_only=True)) == [
         (
             "Kalleusalue",
             "Postinumero",
@@ -85,7 +85,7 @@ def test__api__sales_report__single_sale(api_client: HitasAPIClient):
             600,  # (50_000 + 10_000) / 100
         ),
         (None, None, None, None, None, None, None),
-        (None, None, None, "Kaikki kaupat", "Lukumäärä", 1, 1),
+        (None, None, None, "Tilastoitavat kaupat", "Lukumäärä", 1, 1),
         (None, None, None, None, "Keskiarvo", 500, 600),
         (None, None, None, None, "Maksimi", 500, 600),
         (None, None, None, None, "Minimi", 500, 600),
@@ -144,7 +144,7 @@ def test__api__sales_report__multiple_sales(api_client: HitasAPIClient):
     workbook: Workbook = load_workbook(BytesIO(response.content), data_only=False)
     worksheet: Worksheet = workbook.worksheets[0]
 
-    assert list(worksheet.values) == [
+    assert list(worksheet.iter_rows(max_col=7, values_only=True)) == [
         (
             "Kalleusalue",
             "Postinumero",
@@ -173,7 +173,7 @@ def test__api__sales_report__multiple_sales(api_client: HitasAPIClient):
             1301,  # (130_000 + 100) / 100
         ),
         (None, None, None, None, None, None, None),
-        (None, None, None, "Kaikki kaupat", "Lukumäärä", 2, 2),
+        (None, None, None, "Tilastoitavat kaupat", "Lukumäärä", 2, 2),
         (None, None, None, None, "Keskiarvo", 900, 950.5),
         (None, None, None, None, "Maksimi", 1300, 1301),
         (None, None, None, None, "Minimi", 500, 600),
@@ -201,7 +201,7 @@ def test__api__sales_report__multiple_sales(api_client: HitasAPIClient):
 
 
 @pytest.mark.django_db
-def test__api__sales_report__multiple_sales__one_excluded_from_sales(api_client: HitasAPIClient):
+def test__api__sales_report__multiple_sales__one_excluded_from_statistics(api_client: HitasAPIClient):
     # Create sales in the report interval
     sale_1: ApartmentSale = ApartmentSaleFactory.create(
         purchase_date=datetime.date(2020, 1, 1),
@@ -211,8 +211,8 @@ def test__api__sales_report__multiple_sales__one_excluded_from_sales(api_client:
         apartment__building__real_estate__housing_company__postal_code__value="00001",
         apartment__building__real_estate__housing_company__postal_code__cost_area=1,
     )
-    # Sale not included even though in the report interval because of exclude_from_statistics
-    ApartmentSaleFactory.create(
+    # This sale should appear in the report but not affect the summary statistics.
+    sale_2: ApartmentSale = ApartmentSaleFactory.create(
         purchase_date=datetime.date(2020, 1, 15),
         purchase_price=130_000,
         exclude_from_statistics=True,
@@ -234,7 +234,10 @@ def test__api__sales_report__multiple_sales__one_excluded_from_sales(api_client:
     workbook: Workbook = load_workbook(BytesIO(response.content), data_only=False)
     worksheet: Worksheet = workbook.worksheets[0]
 
-    assert list(worksheet.values) == [
+    assert worksheet.auto_filter.ref == "A1:H3"
+    assert not worksheet.protection.autoFilter
+    assert [cell.value for cell in worksheet["H"][:3]] == ["Ei tilastoihin", None, "X"]
+    assert list(worksheet.iter_rows(max_col=7, values_only=True)) == [
         (
             "Kalleusalue",
             "Postinumero",
@@ -253,8 +256,17 @@ def test__api__sales_report__multiple_sales__one_excluded_from_sales(api_client:
             500,  # 50_000 / 100
             600,  # (50_000 + 10_000) / 100
         ),
+        (
+            sale_2.apartment.postal_code.cost_area,
+            sale_2.apartment.postal_code.value,
+            sale_2.apartment.address,
+            datetime.datetime.fromisoformat(sale_2.notification_date.isoformat()),
+            datetime.datetime.fromisoformat(sale_2.purchase_date.isoformat()),
+            1300,  # 130_000 / 100
+            1301,  # (130_000 + 100) / 100
+        ),
         (None, None, None, None, None, None, None),
-        (None, None, None, "Kaikki kaupat", "Lukumäärä", 1, 1),
+        (None, None, None, "Tilastoitavat kaupat", "Lukumäärä", 1, 1),
         (None, None, None, None, "Keskiarvo", 500, 600),
         (None, None, None, None, "Maksimi", 500, 600),
         (None, None, None, None, "Minimi", 500, 600),
@@ -313,7 +325,7 @@ def test__api__sales_report__multiple_sales__one_out_of_interval(api_client: Hit
     workbook: Workbook = load_workbook(BytesIO(response.content), data_only=False)
     worksheet: Worksheet = workbook.worksheets[0]
 
-    assert list(worksheet.values) == [
+    assert list(worksheet.iter_rows(max_col=7, values_only=True)) == [
         (
             "Kalleusalue",
             "Postinumero",
@@ -333,7 +345,7 @@ def test__api__sales_report__multiple_sales__one_out_of_interval(api_client: Hit
             600,  # (50_000 + 10_000) / 100
         ),
         (None, None, None, None, None, None, None),
-        (None, None, None, "Kaikki kaupat", "Lukumäärä", 1, 1),
+        (None, None, None, "Tilastoitavat kaupat", "Lukumäärä", 1, 1),
         (None, None, None, None, "Keskiarvo", 500, 600),
         (None, None, None, None, "Maksimi", 500, 600),
         (None, None, None, None, "Minimi", 500, 600),

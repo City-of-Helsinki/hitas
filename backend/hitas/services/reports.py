@@ -43,6 +43,7 @@ class SalesReportColumns(NamedTuple):
     purchase_date: datetime.date | str
     purchase_price_per_square_meter: Decimal | str
     total_price_per_square_meter: Decimal | str
+    exclude_from_statistics: str
 
 
 class SalesAndMaximumPricesReportColumns(NamedTuple):
@@ -202,6 +203,7 @@ def build_sales_report_excel(sales: list[ApartmentSale]) -> Workbook:
         purchase_date="Kauppapäivä",
         purchase_price_per_square_meter="Kaupan neliöhinta",
         total_price_per_square_meter="Velaton neliöhinta",
+        exclude_from_statistics="Ei tilastoihin",
     )
     worksheet.append(column_headers)
 
@@ -225,6 +227,7 @@ def build_sales_report_excel(sales: list[ApartmentSale]) -> Workbook:
                 purchase_date=sale.purchase_date,
                 purchase_price_per_square_meter=sale.purchase_price / sale.apartment.surface_area,
                 total_price_per_square_meter=sale.total_price / sale.apartment.surface_area,
+                exclude_from_statistics="X" if sale.exclude_from_statistics else "",
             )
         )
 
@@ -239,6 +242,7 @@ def build_sales_report_excel(sales: list[ApartmentSale]) -> Workbook:
         purchase_date="",
         purchase_price_per_square_meter="",
         total_price_per_square_meter="",
+        exclude_from_statistics="",
     )
 
     # There needs to be an empty row for sorting and filtering to work properly
@@ -264,46 +268,48 @@ def build_sales_report_excel(sales: list[ApartmentSale]) -> Workbook:
         ]
 
     summary_start = worksheet.max_row + 1
+    statistics_filter = {f"H2:H{last_row}": ""}
 
     summary_rows: list[SalesReportSummaryDefinition] = [
         SalesReportSummaryDefinition(
-            title="Kaikki kaupat",
+            title="Tilastoitavat kaupat",
             subtitle="Lukumäärä",
-            func=lambda x: len(unwrap_range(x)),
+            func=lambda x: len(conditional_range(x, **statistics_filter)),
         ),
         SalesReportSummaryDefinition(
             subtitle="Keskiarvo",
-            func=lambda x: mean(unwrap_range(x) or [0]),
+            func=lambda x: mean(conditional_range(x, **statistics_filter) or [0]),
         ),
         SalesReportSummaryDefinition(
             subtitle="Maksimi",
-            func=lambda x: max(unwrap_range(x), default=0),
+            func=lambda x: max(conditional_range(x, **statistics_filter), default=0),
         ),
         SalesReportSummaryDefinition(
             subtitle="Minimi",
-            func=lambda x: min(unwrap_range(x), default=0),
+            func=lambda x: min(conditional_range(x, **statistics_filter), default=0),
         ),
     ]
 
     for cost_area in range(1, 5):
+        area_filter = {**statistics_filter, f"A2:A{last_row}": cost_area}
         summary_rows += [
             None,  # empty row
             SalesReportSummaryDefinition(
                 title=f"Kalleusalue {cost_area}",
                 subtitle="Lukumäärä",
-                func=lambda x, y=cost_area: len(conditional_range(x, **{f"A2:A{last_row}": y})),
+                func=lambda x, filters=area_filter: len(conditional_range(x, **filters)),
             ),
             SalesReportSummaryDefinition(
                 subtitle="Keskiarvo",
-                func=lambda x, y=cost_area: mean(conditional_range(x, **{f"A2:A{last_row}": y}) or [0]),
+                func=lambda x, filters=area_filter: mean(conditional_range(x, **filters) or [0]),
             ),
             SalesReportSummaryDefinition(
                 subtitle="Maksimi",
-                func=lambda x, y=cost_area: max(conditional_range(x, **{f"A2:A{last_row}": y}), default=0),
+                func=lambda x, filters=area_filter: max(conditional_range(x, **filters), default=0),
             ),
             SalesReportSummaryDefinition(
                 subtitle="Minimi",
-                func=lambda x, y=cost_area: min(conditional_range(x, **{f"A2:A{last_row}": y}), default=0),
+                func=lambda x, filters=area_filter: min(conditional_range(x, **filters), default=0),
             ),
         ]
 
@@ -326,6 +332,7 @@ def build_sales_report_excel(sales: list[ApartmentSale]) -> Workbook:
                 purchase_date=definition.subtitle,
                 purchase_price_per_square_meter=definition.func(f"F2:F{last_row}"),
                 total_price_per_square_meter=definition.func(f"G2:G{last_row}"),
+                exclude_from_statistics="",
             ),
         )
 
@@ -357,6 +364,7 @@ def build_sales_report_excel(sales: list[ApartmentSale]) -> Workbook:
 
     resize_columns(worksheet)
     worksheet.protection.sheet = True
+    worksheet.protection.autoFilter = False
     return workbook
 
 
