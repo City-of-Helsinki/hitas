@@ -543,8 +543,8 @@ def test__api__sales_and_maximum_prices_report(api_client: HitasAPIClient):
     assert rows[2][7] == datetime.datetime.fromisoformat(sale_2.purchase_date.isoformat())
     assert rows[2][8] == 130_100
     assert rows[2][9] == 1_301  # (130_000 + 100) / 100 m²
-    assert rows[2][10] == 200_100  # 2000 € * 100 m² + 100 € (surface area ceiling price + loans)
-    assert rows[2][11] == 2_001  # 200_100 € / 100 m²
+    assert rows[2][10] == 200_000  # 2_000 €/m² * 100 m² (already debt-free)
+    assert rows[2][11] == 2_000  # 200_000 € / 100 m²
     # Totals - all sales
     assert rows[4][8] == 2, "Total amount of sales should be 2"
     assert rows[5][8] == 95_050, "Mean should be 95_050"

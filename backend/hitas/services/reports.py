@@ -410,18 +410,16 @@ def build_sales_and_maximum_prices_report_excel(sales: list[ApartmentSale]) -> W
         maximum_price = None
         is_maximum_price_fallback = False
         if maximum_price_calculation is not None:
-            maximum_price = maximum_price_calculation.maximum_price
+            # Convert the calculated maximum price to a debt-free price.
+            maximum_price = maximum_price_calculation.maximum_price + sale.apartment_share_of_housing_company_loans
         else:
-            # Fall back to surface area price ceiling
+            # Fall back to the surface area price ceiling, which is already debt-free.
             surface_area_price_ceiling = surface_area_price_ceilings.get(
                 (sale.purchase_date.year, sale.purchase_date.month),
             )
             if surface_area_price_ceiling is not None:
                 maximum_price = sale.apartment.surface_area * surface_area_price_ceiling
                 is_maximum_price_fallback = True
-        if maximum_price is not None:
-            # Debt free maximum price
-            maximum_price = maximum_price + sale.apartment_share_of_housing_company_loans
 
         worksheet.append(
             SalesAndMaximumPricesReportColumns(
